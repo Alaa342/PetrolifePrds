@@ -1,6 +1,6 @@
 # T040 — Sub-user image on create and edit (multipart upload)
 
-**Status:** In Progress
+**Status:** Done
 **Implements:** P006 rule 14 (user details), user decision 2026-12-23
 **Depends on:** T011, T012, T013
 **Owning service:** backend_auth (column + migration, sub-user login returns it), backend_service_provider (save, return, delete old file), backend_bf_connection (upload, multipart)
@@ -70,6 +70,17 @@ Creating and editing a sub-user can each send an image; it is optional in both (
 ### i18n keys
 
 - `test.IMAGE_AND_REMOVE_IMAGE` (gateway, ar + en): an image and `removeImage` can't be sent together. Wording: with the remaining answers.
+
+## Built differently from the plan (while implementing, 2026-12-24)
+
+- **Migration written by hand.** `migration:generate` also listed 565 unrelated statements (foreign keys and defaults that drifted between the entities and the database). `1798099818817-AddServiceProviderUserImage.ts` keeps only `ADD COLUMN "image" text`. It was generated and run with the `ts-node` data source (`npm run typeorm -- migration:…`), since `nest build` couldn't clear `dist` while the watch process held it.
+- **"At least one field" moved to the controller.** `UpdateServiceProviderUserDto` had `@HasAtLeastOneProperty`, which would refuse an image-only edit (the file isn't a DTO field). The edit endpoint checks it instead: a field, `removeImage`, or a file. Same message, `validation.HAS_AT_LEAST_ONE_PROPERTY`.
+- **Uploaded file removed when the RPC fails.** If create or edit fails after the upload (an email taken, say), the gateway deletes the file it just uploaded (`FirebaseService.deleteFile`), so nothing is left behind.
+- **Proto:** `image` also went on `ServiceProviderUserDetails` and `ServiceProviderUserListItem` (field 12), the messages list and details use.
+- **`removeImage` message key** `validation.REMOVE_IMAGE_MUST_BE_BOOLEAN`, in both services' `validation.json`.
+- **Swagger body:** `allOf` of the real DTO plus the `image` binary field, so no Swagger-only copy of the DTO.
+- **`.env`:** no change. `backend_service_provider/src/config/.env.dev` already has `FIREBASE_STORAGE_BUCKET`, with the same value as the dashboard, and the local key file is in `src/config`.
+- **`firebase-admin`:** npm installed `^14.7.0` (the dashboard has `^14.1.0`; both are 14.x).
 
 ## Docs updated
 
